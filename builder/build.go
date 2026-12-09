@@ -1123,42 +1123,54 @@ func Build(pkgName, outpath, tmpdir string, config *compileopts.Config) (*BuildR
 			if config.Options.WITPackage != "" {
 				witPackage = config.Options.WITPackage
 			}
-			witWorld := config.Target.WITWorld
+			witWorlds := []string{config.Target.WITWorld}
 			if config.Options.WITWorld != "" {
-				witWorld = config.Options.WITWorld
+				witWorlds = []string{config.Options.WITWorld}
+			} else if config.Target.WITWorldHTTP != "" {
+				// Add the wasi:http world if net/http exported the handler.
+				isHTTP, err := wasmExportsHTTPHandler(result.Binary)
+				if err != nil {
+					return err
+				}
+				if isHTTP {
+					witWorlds = append(witWorlds, config.Target.WITWorldHTTP)
+				}
 			}
-			if witPackage != "" && witWorld != "" {
+			wasmtools := goenv.Get("WASMTOOLS")
+			if witPackage != "" && witWorlds[0] != "" {
 
 				// wasm-tools component embed -w wasi:cli/command
 				// 		$$(tinygo env TINYGOROOT)/lib/wasi-libc/wasi/p2/wit/ main.wasm -o embedded.wasm
-				componentEmbedInputFile := result.Binary
-				result.Binary = result.Executable + ".wasm-component-embed"
-				args := []string{
-					"component",
-					"embed",
-					"-w", witWorld,
-					witPackage,
-					componentEmbedInputFile,
-					"-o", result.Binary,
-				}
+				// Each world adds its own metadata, component new merges them.
+				for i, witWorld := range witWorlds {
+					componentEmbedInputFile := result.Binary
+					result.Binary = result.Executable + ".wasm-component-embed" + strconv.Itoa(i)
+					args := []string{
+						"component",
+						"embed",
+						"-w", witWorld,
+						witPackage,
+						componentEmbedInputFile,
+						"-o", result.Binary,
+					}
 
-				wasmtools := goenv.Get("WASMTOOLS")
-				if config.Options.PrintCommands != nil {
-					config.Options.PrintCommands(wasmtools, args...)
-				}
-				cmd := exec.Command(wasmtools, args...)
-				cmd.Stdout = os.Stdout
-				cmd.Stderr = os.Stderr
+					if config.Options.PrintCommands != nil {
+						config.Options.PrintCommands(wasmtools, args...)
+					}
+					cmd := exec.Command(wasmtools, args...)
+					cmd.Stdout = os.Stdout
+					cmd.Stderr = os.Stderr
 
-				err := cmd.Run()
-				if err != nil {
-					return fmt.Errorf("`wasm-tools component embed` failed: %w", err)
+					err := cmd.Run()
+					if err != nil {
+						return fmt.Errorf("`wasm-tools component embed` failed: %w", err)
+					}
 				}
 
 				// wasm-tools component new embedded.wasm -o component.wasm
 				componentNewInputFile := result.Binary
 				result.Binary = result.Executable + ".wasm-component-new"
-				args = []string{
+				args := []string{
 					"component",
 					"new",
 					componentNewInputFile,
@@ -1168,11 +1180,11 @@ func Build(pkgName, outpath, tmpdir string, config *compileopts.Config) (*BuildR
 				if config.Options.PrintCommands != nil {
 					config.Options.PrintCommands(wasmtools, args...)
 				}
-				cmd = exec.Command(wasmtools, args...)
+				cmd := exec.Command(wasmtools, args...)
 				cmd.Stdout = os.Stdout
 				cmd.Stderr = os.Stderr
 
-				err = cmd.Run()
+				err := cmd.Run()
 				if err != nil {
 					return fmt.Errorf("`wasm-tools component new` failed: %w", err)
 				}
@@ -2120,4 +2132,59 @@ func gitVCSStamp(dir, modPath string) (version, settings string, gitErr error) {
 	sb.WriteString("build\tvcs.time=" + commitTime.Format(time.RFC3339Nano) + "\n")
 	sb.WriteString("build\tvcs.modified=" + strconv.FormatBool(modified) + "\n")
 	return version, sb.String(), nil
+}
+
+// wasmExportsHTTPHandler reports whether the module exports wasi:http/handler.
+// https://webassembly.github.io/spec/core/binary/modules.html#export-section
+func wasmExportsHTTPHandler(path string) (bool, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, err
+	}
+	errInvalid := fmt.Errorf("could not read the exports of %s", path)
+	if len(data) < 8 || string(data[:4]) != "\x00asm" {
+		return false, errInvalid
+	}
+	pos := 8
+	uleb := func() (int, bool) {
+		v, n := binary.Uvarint(data[pos:])
+		if n <= 0 || v > uint64(len(data)) {
+			return 0, false
+		}
+		pos += n
+		return int(v), true
+	}
+	for pos < len(data) {
+		id := data[pos]
+		pos++
+		size, ok := uleb()
+		if !ok || pos+size > len(data) {
+			return false, errInvalid
+		}
+		end := pos + size
+		if id != 7 {
+			pos = end
+			continue
+		}
+		count, ok := uleb()
+		if !ok {
+			return false, errInvalid
+		}
+		for range count {
+			n, ok := uleb()
+			if !ok || pos+n+1 > end {
+				return false, errInvalid
+			}
+			name := string(data[pos : pos+n])
+			pos += n + 1 // name and export kind
+			if _, ok := uleb(); !ok {
+				return false, errInvalid
+			}
+			if strings.Contains(name, "wasi:http/handler@") && strings.HasSuffix(name, "#handle") {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+	return false, nil
 }

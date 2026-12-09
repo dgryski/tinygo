@@ -35,7 +35,8 @@
 		"src/internal/task/task_threads_wasip3.c",
 		"src/internal/futex/futex_wasip3.c"
 	],
-	"emulator": "wasmtime run --wasm component-model -Sp3 -Wcomponent-model-async -Wcomponent-model-threading -Sinherit-network -Sallow-ip-name-lookup --dir={tmpDir}::/tmp {}",
+	"emulator": "wasmtime run --wasm component-model -Sp3 -Shttp -Wcomponent-model-async -Wcomponent-model-async-stackful -Wcomponent-model-threading -Sinherit-network -Sallow-ip-name-lookup --dir={tmpDir}::/tmp {}",
 	"wit-package": "{root}/lib/wasi-libc/wasi/p3/wit/",
-	"wit-world": "wasi:cli/command@0.3.2"
+	"wit-world": "wasi:cli/command@0.3.2",
+	"wit-world-http": "wasi:http/service@0.3.2"
 }
