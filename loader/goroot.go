@@ -310,6 +310,7 @@ func pathsToOverride(config *compileopts.Config) map[string]gorootOverride {
 		"internal/gclayout":               replace,
 		"internal/task/":                  replace,
 		"internal/wasi/":                  replace,
+		"internal/wit/":                   replace,
 		"machine/":                        replace,
 		"net/":                            mergeSubdirs,
 		"net/http/":                       replace,
