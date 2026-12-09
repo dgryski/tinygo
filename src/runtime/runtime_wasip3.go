@@ -35,8 +35,26 @@ func wasip3_list_string_free(ptr *wasip3ListString)
 //go:wasmexport wasi:cli/run@0.3.2#run
 func wasiCliRun() bool {
 	initAllOnce()
+	mainStartedByRun = true
 	callMain()
 	return false
+}
+
+// mainStartedByRun tells whether wasi:cli/run started main. Then the host is
+// not a wasi:http host and never calls the wasi:http/handler export.
+var mainStartedByRun bool
+
+//go:linkname net_http_runtime_mainStartedByRun net/http.runtime_mainStartedByRun
+func net_http_runtime_mainStartedByRun() bool {
+	return mainStartedByRun
+}
+
+// net/http calls this on the first wasi:http/handler call, on a new
+// goroutine, so that main can register the handler.
+//
+//go:linkname net_http_runtime_callMain net/http.runtime_callMain
+func net_http_runtime_callMain() {
+	callMain()
 }
 
 var args []string
