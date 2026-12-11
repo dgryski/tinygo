@@ -28,6 +28,7 @@ type hasher struct {
 var hashers = []hasher{
 	{"fnv", fnv32},
 	{"fnvfin", fnvfin32},
+	{"wyhash", wyhash32},
 	{"leveldb", leveldb32},
 	{"tsip32", tsip32},
 	{"sip13", sip13},
@@ -89,7 +90,7 @@ func main() {
 	time.Sleep(3 * time.Second) // let a serial monitor attach
 	for {
 		println("== AVR hash benchmark: net CPU cycles per call (16 MHz clock assumed)")
-		println("keylen nop fnv fnvfin leveldb tsip32 sip13")
+		println("keylen nop fnv fnvfin wyhash leveldb tsip32 sip13")
 		for _, n := range []int{4, 8, 14, 39} {
 			base := cycles(nop, n)
 			print(n, " ", base)

@@ -120,6 +120,7 @@ var hashers = []hasher{
 	{"nop", func(p []byte, seed uint32) uint32 { return uint32(len(p)) + seed }},
 	{"fnv", fnv32},
 	{"fnvfin", fnvfin32},
+	{"wyhash", wyhash32},
 	{"leveldb", leveldb32},
 	{"tsip32", tsip32},
 	{"tsip64", tsip64},

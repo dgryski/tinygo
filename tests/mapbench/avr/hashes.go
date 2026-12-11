@@ -298,3 +298,41 @@ func sip24(p []byte, seed uint32) uint32 {
 	v2 = bits.RotateLeft64(v2, 32)
 	return uint32(v0 ^ v1 ^ v2 ^ v3)
 }
+
+// The 32 bit wyhash-style fallback from the Go runtime
+// (internal/runtime/maps/runtime_hash32.go) with fixed odd keys.
+var wykey = [3]uint32{0xa0761d65, 0x8ebc6af1, 0x589965cd}
+
+func wymix32(a, b uint32) (uint32, uint32) {
+	c := uint64(a^wykey[1]) * uint64(b^wykey[2])
+	return uint32(c), uint32(c >> 32)
+}
+
+func rd32(p []byte) uint32 {
+	return uint32(p[0]) | uint32(p[1])<<8 | uint32(p[2])<<16 | uint32(p[3])<<24
+}
+
+func wyhash32(p []byte, seed uint32) uint32 {
+	s := uint32(len(p))
+	a, b := wymix32(seed, s^wykey[0])
+	if s == 0 {
+		return a ^ b
+	}
+	for ; len(p) > 8; p = p[8:] {
+		a ^= rd32(p)
+		b ^= rd32(p[4:])
+		a, b = wymix32(a, b)
+	}
+	if len(p) >= 4 {
+		a ^= rd32(p)
+		b ^= rd32(p[len(p)-4:])
+	} else {
+		t := uint32(p[0])
+		t |= uint32(p[len(p)>>1]) << 8
+		t |= uint32(p[len(p)-1]) << 16
+		b ^= t
+	}
+	a, b = wymix32(a, b)
+	a, b = wymix32(a, b)
+	return a ^ b
+}
